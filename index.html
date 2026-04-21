@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ZephyrFuel · Wedge Dashboard v4</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+:root{
+  --bg:#05090f;--bg2:#081220;--panel:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);
+  --text:#e8f3ff;--muted:#7a98b4;--accent:#58d9f8;--accent2:#7affc2;
+  --food:#58d9f8;--adj:#c97dff;--solar:#f5c842;
+  --shadow:0 20px 50px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--accent)}
+
+.app{display:grid;grid-template-columns:320px 1fr;height:100vh;gap:0}
+.sidebar{display:flex;flex-direction:column;gap:0;background:var(--bg2);border-right:1px solid var(--line);overflow:hidden}
+.sb-top{padding:18px 18px 0;display:flex;flex-direction:column;gap:12px}
+.brand h1{font-size:1.05rem;font-weight:800;letter-spacing:.01em;color:var(--text)}
+.brand p{font-size:.74rem;color:var(--muted);line-height:1.5;margin-top:4px}
+
+.layer-tabs{display:flex;gap:6px}
+.layer-btn{flex:1;padding:9px 8px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--muted);font-size:.72rem;font-weight:700;cursor:pointer;transition:.15s}
+.layer-btn:hover{border-color:var(--line2);color:var(--text)}
+.layer-btn.active.food{background:rgba(88,217,248,.12);color:#b8f0ff;border-color:rgba(88,217,248,.7)}
+.layer-btn.active.adj{background:rgba(201,125,255,.12);color:#e8c8ff;border-color:rgba(201,125,255,.7)}
+.layer-btn.active.all{background:rgba(255,255,255,.07);color:var(--text);border-color:var(--line2)}
+
+.sb-filters{padding:10px 18px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ctrl label{display:block;font-size:.68rem;color:var(--muted);margin-bottom:4px}
+.ctrl input,.ctrl select{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font-size:.78rem}
+.ctrl select option{color:#111}
+
+.site-list{flex:1;overflow-y:auto;padding:6px 18px 18px;display:flex;flex-direction:column;gap:7px}
+.site-card{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:rgba(255,255,255,.025);cursor:pointer;transition:.15s}
+.site-card:hover{border-color:var(--line2);background:rgba(255,255,255,.04)}
+.site-card.active.food{background:rgba(88,217,248,.07);border-color:rgba(88,217,248,.8)}
+.site-card.active.adj{background:rgba(201,125,255,.07);border-color:rgba(201,125,255,.75)}
+.site-card .rank{font-size:.68rem;font-weight:800;opacity:.7;margin-bottom:3px}
+.site-card h3{font-size:.85rem;font-weight:700;line-height:1.2;margin-bottom:4px}
+.site-card .meta{display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted)}
+.site-card .role{font-size:.7rem;color:var(--muted);margin-top:4px;line-height:1.35}
+
+.sb-footer{padding:12px 18px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sb-footer span{font-size:.72rem;color:var(--muted)}
+.dl-btn{padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--muted);font-size:.72rem;cursor:pointer;font-weight:700;transition:.15s}
+.dl-btn:hover{border-color:var(--line2);color:var(--text)}
+
+/* Main */
+.main{display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+.top-row{display:grid;grid-template-columns:1fr 1fr;gap:0;height:230px;flex-shrink:0;border-bottom:1px solid var(--line)}
+.mid-row{display:flex;flex-direction:column;height:380px;flex-shrink:0;border-bottom:1px solid var(--line)}
+.bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:0;height:460px;flex-shrink:0}
+
+.panel{position:relative;overflow:hidden;display:flex;flex-direction:column;height:100%}
+.top-row .panel:last-child{border-left:1px solid var(--line)}
+.bottom-row .panel:first-child{border-right:1px solid var(--line)}
+
+.ph{padding:11px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;flex-shrink:0}
+.ph h2{font-size:.82rem;font-weight:800;color:var(--text)}
+.ph .hint{font-size:.7rem;color:var(--muted)}
+.panel-body{flex:1;overflow:hidden;position:relative}
+
+/* Globe */
+#heroGlobe{width:100%;height:100%}
+
+/* Summary */
+.sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px}
+.sum-card{border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:rgba(255,255,255,.025)}
+.sum-card h4{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+.sum-card .big{font-size:1.6rem;font-weight:800;line-height:1;color:var(--text)}
+.sum-card p{font-size:.72rem;color:var(--muted);margin-top:5px;line-height:1.4}
+
+/* Maps */
+#networkMap,#detailMap{width:100%;height:100%}
+.leaflet-container{font:inherit}
+
+/* Render panel */
+.render-panel{display:flex;flex-direction:column}
+.site-meta{padding:11px 16px;border-bottom:1px solid var(--line);flex-shrink:0}
+.site-meta-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.site-meta-top h3{font-size:.95rem;font-weight:800;line-height:1.15}
+.site-meta-top p{font-size:.72rem;color:var(--muted);margin-top:2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{padding:3px 9px;border-radius:999px;font-size:.68rem;font-weight:700;border:1px solid var(--line)}
+.chip.food{background:rgba(88,217,248,.12);color:#9be8ff;border-color:rgba(88,217,248,.4)}
+.chip.adj{background:rgba(201,125,255,.12);color:#ddb0ff;border-color:rgba(201,125,255,.4)}
+.chip.solar{background:rgba(245,200,66,.1);color:#f5d86a;border-color:rgba(245,200,66,.35)}
+.chip.neutral{background:rgba(255,255,255,.05);color:var(--muted)}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.stat{border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:rgba(255,255,255,.02)}
+.stat b{display:block;font-size:.76rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span{font-size:.65rem;color:var(--muted)}
+
+.render-tabs{padding:7px 14px;border-bottom:1px solid var(--line);display:flex;gap:6px;align-items:center;flex-shrink:0}
+.rtab{padding:5px 11px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--muted);font-size:.72rem;font-weight:700;cursor:pointer;transition:.12s}
+.rtab.active{background:rgba(255,255,255,.07);color:var(--text);border-color:var(--line2)}
+.rtab:hover{color:var(--text)}
+
+.render-stage{flex:1;overflow:hidden;background:#0a1218}
+.render-stage svg{width:100%;height:100%}
+
+/* Node pins */
+.node-pin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.9)}
+.node-pin.food{background:var(--food);box-shadow:0 0 0 6px rgba(88,217,248,.18),0 0 20px rgba(88,217,248,.5)}
+.node-pin.adj{background:var(--adj);box-shadow:0 0 0 6px rgba(201,125,255,.18),0 0 20px rgba(201,125,255,.45)}
+.node-pin.hq{background:#fff;box-shadow:0 0 0 7px rgba(255,255,255,.18),0 0 24px rgba(255,255,255,.4),0 0 48px rgba(88,217,248,.2)}
+.site-tooltip{background:rgba(4,10,18,.92);color:#daeeff;border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:7px 10px;font-size:.78rem;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.host-lbl{color:#e8f4ff;font-size:.72rem;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.9);white-space:nowrap}
+.add-lbl{color:#a8f0ff;font-size:.7rem;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.9);white-space:nowrap}
+
+@keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sb-top">
+    <div class="brand">
+      <h1>ZephyrFuel · Wedge Dashboard</h1>
+      <p>Food & oil processing wedge + adjacent pharma layer. Click any facility to open the onsite render and satellite view.</p>
+    </div>
+    <div class="layer-tabs">
+      <button class="layer-btn active food" data-layer="food">Layer 1 — food & oil</button>
+      <button class="layer-btn adj" data-layer="adjacent">Layer 2 — pharma</button>
+      <button class="layer-btn all" data-layer="all">Both</button>
+    </div>
+  </div>
+  <div class="sb-filters">
+    <div class="ctrl"><label>Search</label><input id="searchBox" placeholder="Company, city…"/></div>
+    <div class="ctrl"><label>State</label><select id="stateFilter"><option value="all">All states</option></select></div>
+  </div>
+  <div class="site-list" id="siteList"></div>
+  <div class="sb-footer">
+    <span id="listCount">— nodes</span>
+    <span style="font-size:.7rem;color:var(--muted)">HQ · Southern CA</span>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="top-row">
+    <!-- Globe / entry shell -->
+    <div class="panel">
+      <div class="ph"><h2>Global entry</h2><span class="hint">U.S. operating focus</span></div>
+      <div class="panel-body"><div id="heroGlobe"></div></div>
+    </div>
+    <!-- Summary -->
+    <div class="panel">
+      <div class="ph"><h2>Network summary</h2><span id="layerLabel" class="hint">Layer 1 — food & oil</span></div>
+      <div class="panel-body">
+        <div class="sum-grid">
+          <div class="sum-card"><h4>Visible nodes</h4><div class="big" id="sumSites">—</div><p id="sumSub">Current layer & filters</p></div>
+          <div class="sum-card"><h4>Operating HQ</h4><div class="big">CA</div><p>Southern California anchor node</p></div>
+          <div class="sum-card"><h4>Solar-optional</h4><div class="big" id="sumSolar">—</div><p>TX/CA optional solar + BESS COGS path</p></div>
+          <div class="sum-card"><h4>Active layer</h4><div class="big" id="sumLayerBig">L1</div><p id="sumLayerDesc">Food & oil hydrogenation wedge</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="mid-row">
+    <!-- Network map -->
+    <div class="panel">
+      <div class="ph"><h2>U.S. facility network</h2><span class="hint">Glowing paths from CA HQ · click node to open render</span></div>
+      <div class="panel-body"><div id="networkMap"></div></div>
+    </div>
+  </div>
+  <div class="bottom-row">
+    <!-- Satellite context and site meta -->
+    <div class="panel sat-col">
+      <div class="site-meta" id="siteMeta">
+        <div class="site-meta-top">
+          <div><h3 id="siteName">Select a facility</h3><p id="siteSub">—</p></div>
+          <div class="chips" id="siteChips"></div>
+        </div>
+        <div class="stats-row">
+          <div class="stat"><b id="sBand">—</b><span>H₂ kg/day</span></div>
+          <div class="stat"><b id="sPower">—</b><span>¢/kWh</span></div>
+          <div class="stat"><b id="sSupply">—</b><span>Supply mode</span></div>
+          <div class="stat"><b id="sSolar">—</b><span>Solar path</span></div>
+        </div>
+      </div>
+      <div class="ph" style="border-top:1px solid var(--line)"><h2>Satellite site context</h2><span class="hint" id="satHint">Real aerial view</span></div>
+      <div class="panel-body"><div id="detailMap"></div></div>
+    </div>
+    <!-- Render + detail map -->
+    <div class="panel render-panel">
+      <div class="render-tabs">
+        <button class="rtab active" data-tab="render3d">3D onsite render</button>
+        <button class="rtab" data-tab="plan2d">Blended 2D plan</button>
+
+      </div>
+      <div class="render-stage" id="renderStage"></div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+// ─── DATA ─────────────────────────────────────────────────────────────────────
+const SITES = [
+  // ── Layer 1 — Food & oil ──────────────────────────────────────────────────
+  {id:"ventura_opelousas", rank:1, company:"Ventura Foods", facility:"Lou-Ana Division — Opelousas Plant",
+   state:"LA", city:"Opelousas", address:"715 N Railroad Ave, Opelousas, LA 70570",
+   lat:30.5404, lon:-92.0865,
+   vertical:"Edible oils / fats", tier:"P1",
+   h2_role:"Edible oil / fat hydrogenation — shortenings, frying oils, specialty fats",
+   kg_day_band:"200–1,500 kg/day", power_rate_cents_kwh:5.96, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"No solar overlay.", sector:"food", host_scale:"mid",
+   addition_side:"west", overlay_hw:68, overlay_hh:46},
+
+  {id:"stratas_dallas", rank:2, company:"Stratas Foods", facility:"Dallas Plant",
+   state:"TX", city:"Dallas", address:"2210 St. Germain Rd, Dallas, TX 75212",
+   lat:32.7735, lon:-96.8788,
+   vertical:"Edible oils / shortenings", tier:"P1",
+   h2_role:"Hydrogenation support — shortenings, specialty fats, frying oils",
+   kg_day_band:"200–1,200 kg/day", power_rate_cents_kwh:6.67, supply_mode:"Likely merchant today",
+   solar_optional:true, solar_note:"Optional solar + BESS — COGS reduction lever.", sector:"food", host_scale:"large",
+   addition_side:"south", overlay_hw:110, overlay_hh:68},
+
+  {id:"ventura_saginaw", rank:3, company:"Ventura Foods", facility:"Saginaw Plant",
+   state:"TX", city:"Saginaw", address:"1100 Defiel Rd, Saginaw, TX 76179",
+   lat:32.8730, lon:-97.3667,
+   vertical:"Edible oils / fats", tier:"P1",
+   h2_role:"Fully hydrogenated base stocks, specialty fats, frying oils, shortenings",
+   kg_day_band:"150–1,000 kg/day", power_rate_cents_kwh:6.67, supply_mode:"Likely merchant today",
+   solar_optional:true, solar_note:"Optional solar + BESS — secondary cost lever.", sector:"food", host_scale:"large",
+   addition_side:"south", overlay_hw:102, overlay_hh:62},
+
+  {id:"bunge_channahon", rank:4, company:"Bunge Loders Croklaan", facility:"Channahon Plant",
+   state:"IL", city:"Channahon", address:"24708 W Durkee Rd, Channahon, IL 60410",
+   lat:41.4092, lon:-88.2102,
+   vertical:"Specialty oils / fats", tier:"P1",
+   h2_role:"Specialty fats and oils production — hydrogen-relevant process logic",
+   kg_day_band:"200–1,500 kg/day", power_rate_cents_kwh:10.1, supply_mode:"Verify current arrangement",
+   solar_optional:false, solar_note:"No solar overlay.", sector:"food", host_scale:"large",
+   addition_side:"east", overlay_hw:115, overlay_hh:72},
+
+  {id:"adm_decatur", rank:5, company:"ADM", facility:"Decatur Specialty / East Plant Cluster",
+   state:"IL", city:"Decatur", address:"3601 E Division St, Decatur, IL 62526",
+   lat:39.8590, lon:-88.9044,
+   vertical:"Soy / specialty ingredients / oils adjacency", tier:"P1",
+   h2_role:"Decatur food/oils adjacency anchor — soy processing cluster",
+   kg_day_band:"300–1,500 kg/day", power_rate_cents_kwh:10.1, supply_mode:"Verify current arrangement",
+   solar_optional:false, solar_note:"No solar overlay.", sector:"food", host_scale:"large",
+   addition_side:"north", overlay_hw:118, overlay_hh:75},
+
+  {id:"aak_richmond", rank:6, company:"AAK", facility:"Richmond Plant (aka California Oils Corporation)",
+   state:"CA", city:"Richmond", address:"1145 Harbour Way South, Richmond, CA 94804",
+   lat:37.9185, lon:-122.3610,
+   vertical:"Specialty vegetable oils / fats", tier:"P2",
+   h2_role:"CA food-oils — strong solar case to offset high power cost",
+   kg_day_band:"150–900 kg/day", power_rate_cents_kwh:19.86, supply_mode:"Likely merchant today",
+   solar_optional:true, solar_note:"Optional solar + BESS — CA rate penalty mitigation.", sector:"food", host_scale:"mid",
+   addition_side:"east", overlay_hw:80, overlay_hh:52},
+
+  {id:"stratas_houston", rank:7, company:"Stratas Foods", facility:"Houston Plant",
+   state:"TX", city:"Houston", address:"1302 Harris Street, Houston, TX 77020",
+   lat:29.7639, lon:-95.2981,
+   vertical:"Edible oils / shortenings", tier:"P1",
+   h2_role:"Hydrogenation support for food-oils processing",
+   kg_day_band:"200–1,200 kg/day", power_rate_cents_kwh:6.67, supply_mode:"Likely merchant today",
+   solar_optional:true, solar_note:"Optional solar + BESS — secondary cost lever.", sector:"food", host_scale:"mid",
+   addition_side:"west", overlay_hw:78, overlay_hh:50},
+
+  {id:"aak_louisville", rank:8, company:"AAK", facility:"Louisville Plant",
+   state:"KY", city:"Louisville", address:"2520 S. Seventh Street Road, Louisville, KY 40208",
+   lat:38.2154, lon:-85.7849,
+   vertical:"Specialty fats / oils", tier:"P2",
+   h2_role:"Specialty fats / hydrogenation-relevant food manufacturing",
+   kg_day_band:"150–900 kg/day", power_rate_cents_kwh:null, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"No solar overlay.", sector:"food", host_scale:"mid",
+   addition_side:"east", overlay_hw:82, overlay_hh:52},
+
+  {id:"aak_port_newark", rank:9, company:"AAK", facility:"Port Newark Plant",
+   state:"NJ", city:"Port Newark", address:"131 Marsh Street, Port Newark, NJ 07114",
+   lat:40.6924, lon:-74.1439,
+   vertical:"Specialty fats / oils", tier:"P2",
+   h2_role:"Port-based food-oils production / logistics node",
+   kg_day_band:"100–700 kg/day", power_rate_cents_kwh:null, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"No solar overlay.", sector:"food", host_scale:"mid",
+   addition_side:"south", overlay_hw:80, overlay_hh:50},
+
+  {id:"cargill_sidney", rank:10, company:"Cargill", facility:"Sidney Soybean Processing Plant",
+   state:"OH", city:"Sidney", address:"2400 Industrial Dr, Sidney, OH 45365",
+   lat:40.2808, lon:-84.1942,
+   vertical:"Soy crush / oil refinery / packaging", tier:"P1",
+   h2_role:"Integrated soybean crush, oil refinery, and packaging node",
+   kg_day_band:"200–1,500 kg/day", power_rate_cents_kwh:null, supply_mode:"Verify current arrangement",
+   solar_optional:false, solar_note:"No solar overlay.", sector:"food", host_scale:"large",
+   addition_side:"east", overlay_hw:130, overlay_hh:82},
+
+  // ── Layer 2 — Pharma adjacent ─────────────────────────────────────────────
+  {id:"sterling_germantown", rank:1, company:"Sterling Pharma Solutions", facility:"Wisconsin Small-Molecule API Site",
+   state:"WI", city:"Germantown", address:"N10550 Grant Drive, Germantown, WI 53022",
+   lat:43.2092, lon:-88.0742,
+   vertical:"Pharma / API manufacturing", tier:"A1",
+   h2_role:"Small-molecule API development and manufacturing",
+   kg_day_band:"50–300 kg/day eq.", power_rate_cents_kwh:null, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"Not shown in adjacency layer.", sector:"adjacent", host_scale:"mid",
+   addition_side:"east", overlay_hw:72, overlay_hh:50},
+
+  {id:"piramal_riverview", rank:2, company:"Piramal Pharma Solutions", facility:"Riverview Drug Substance / HPAPI Site",
+   state:"MI", city:"Riverview", address:"18655 Krause St, Riverview, MI 48193",
+   lat:42.1720, lon:-83.1741,
+   vertical:"Pharma / HPAPI manufacturing", tier:"A1",
+   h2_role:"HPAPI and drug-substance manufacturing with hydrogenation capability",
+   kg_day_band:"30–250 kg/day eq.", power_rate_cents_kwh:null, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"Not shown in adjacency layer.", sector:"adjacent", host_scale:"mid",
+   addition_side:"west", overlay_hw:70, overlay_hh:48},
+
+  {id:"cambrex_charles_city", rank:3, company:"Cambrex", facility:"Charles City API Manufacturing Campus",
+   state:"IA", city:"Charles City", address:"1205 11th St, Charles City, IA 50616",
+   lat:43.0552, lon:-92.6928,
+   vertical:"Pharma / API manufacturing", tier:"A1",
+   h2_role:"Large-scale API and pharmaceutical intermediate manufacturing campus",
+   kg_day_band:"50–300 kg/day eq.", power_rate_cents_kwh:null, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"Not shown in adjacency layer.", sector:"adjacent", host_scale:"large",
+   addition_side:"east", overlay_hw:108, overlay_hh:68},
+
+  {id:"milliporesigma_verona", rank:4, company:"MilliporeSigma", facility:"Verona HPAPI / Complex API Site",
+   state:"WI", city:"Verona", address:"1101 Kettle Moraine Trail, Verona, WI 53593",
+   lat:42.9669, lon:-89.5079,
+   vertical:"Pharma / HPAPI manufacturing", tier:"A2",
+   h2_role:"Complex and high-potency API manufacturing adjacency node",
+   kg_day_band:"30–200 kg/day eq.", power_rate_cents_kwh:null, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"Not shown in adjacency layer.", sector:"adjacent", host_scale:"mid",
+   addition_side:"east", overlay_hw:72, overlay_hh:48},
+
+  {id:"curia_rensselaer", rank:5, company:"Curia", facility:"East Campus Drug Product Manufacturing Site",
+   state:"NY", city:"Rensselaer", address:"17 University Place, Rensselaer, NY 12144",
+   lat:42.6288, lon:-73.7397,
+   vertical:"Pharma / chemical development", tier:"A2",
+   h2_role:"Drug-product manufacturing — East Campus (Rensselaer, not Albany HQ)",
+   kg_day_band:"20–120 kg/day eq.", power_rate_cents_kwh:null, supply_mode:"Likely merchant today",
+   solar_optional:false, solar_note:"Not shown in adjacency layer.", sector:"adjacent", host_scale:"compact",
+   addition_side:"south", overlay_hw:55, overlay_hh:38}
+];
+
+const HQ = {id:"zf_hq",name:"ZephyrFuel Operating HQ",city:"Southern California",state:"CA",lat:33.9806,lon:-117.3755};
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let activeLayer = 'food';
+let selectedId = 'ventura_opelousas';
+let currentTab = 'render3d';
+let networkMap, detailMap, netGroup, detailGroup;
+
+// ─── FILTER ───────────────────────────────────────────────────────────────────
+function activeSites(){
+  const q = document.getElementById('searchBox').value.trim().toLowerCase();
+  const st = document.getElementById('stateFilter').value;
+  return SITES.filter(s => {
+    if(activeLayer !== 'all' && s.sector !== activeLayer) return false;
+    if(st !== 'all' && s.state !== st) return false;
+    if(!q) return true;
+    return [s.company,s.facility,s.city,s.state,s.note].join(' ').toLowerCase().includes(q);
+  });
+}
+
+// ─── SIDEBAR LIST ─────────────────────────────────────────────────────────────
+function renderList(){
+  const list = activeSites();
+  if(!list.find(s=>s.id===selectedId) && list.length) selectedId = list[0].id;
+
+  const el = document.getElementById('siteList');
+  el.innerHTML = list.map(s => {
+    const color = s.sector==='food' ? 'var(--food)' : 'var(--adj)';
+    const active = s.id===selectedId ? ' active '+(s.sector==='food'?'food':'adj') : '';
+    return `<div class="site-card${active}" data-id="${s.id}">
+      <div class="rank" style="color:${color}">#${s.rank} · ${s.sector==='food'?'Food & oil':'Pharma adjacent'}</div>
+      <h3>${s.company} — ${s.facility}</h3>
+      <div class="meta"><span>${s.city}, ${s.state}</span><span>${s.tier}</span></div>
+      ${s.address ? `<div class="role" style="font-size:.66rem;color:var(--muted);opacity:.75;margin-top:2px">📍 ${s.address}</div>` : ''}
+      <div class="role">${s.h2_role}</div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.site-card').forEach(c => c.addEventListener('click', ()=>setSelected(c.dataset.id)));
+
+  document.getElementById('listCount').textContent = `${list.length} node${list.length!==1?'s':''}`;
+  document.getElementById('sumSites').textContent = list.length;
+  document.getElementById('sumSolar').textContent = list.filter(s=>s.solar_optional).length;
+
+  const ll = activeLayer==='food'?'Layer 1 — food & oil':activeLayer==='adjacent'?'Layer 2 — pharma':'Both layers';
+  document.getElementById('layerLabel').textContent = ll;
+  document.getElementById('sumLayerBig').textContent = activeLayer==='food'?'L1':activeLayer==='adjacent'?'L2':'L1+2';
+  document.getElementById('sumLayerDesc').textContent = activeLayer==='food'?'Food & oil hydrogenation wedge':activeLayer==='adjacent'?'Pharma / API adjacency layer':'Combined network view';
+}
+
+function setSelected(id){
+  selectedId = id;
+  renderList();
+  drawNetwork();
+  updateDetail();
+}
+
+// ─── MAPS ─────────────────────────────────────────────────────────────────────
+function initMaps(){
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,attribution:'Esri'});
+  networkMap = L.map('networkMap',{zoomControl:false,scrollWheelZoom:true}).setView([37.8,-95],4);
+  sat.addTo(networkMap);
+  netGroup = L.layerGroup().addTo(networkMap);
+
+  detailMap = L.map('detailMap',{zoomControl:false,scrollWheelZoom:true}).setView([38,-95],16);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,attribution:'Esri'}).addTo(detailMap);
+  detailGroup = L.layerGroup().addTo(detailMap);
+}
+
+function dIcon(cls){
+  return L.divIcon({html:`<div class="node-pin ${cls}"></div>`,className:'',iconSize:[20,20],iconAnchor:[10,10]});
+}
+
+function glowPath(pts, color){
+  L.polyline(pts,{color,weight:18,opacity:.06,lineCap:'round'}).addTo(netGroup);
+  L.polyline(pts,{color,weight:10,opacity:.12,lineCap:'round'}).addTo(netGroup);
+  L.polyline(pts,{color,weight:4,opacity:.5,lineCap:'round'}).addTo(netGroup);
+  L.polyline(pts,{color,weight:1.5,opacity:.95,lineCap:'round'}).addTo(netGroup);
+}
+
+function drawNetwork(){
+  netGroup.clearLayers();
+  const list = activeSites();
+  const bounds = [[HQ.lat,HQ.lon]];
+
+  const hqM = L.marker([HQ.lat,HQ.lon],{icon:dIcon('hq'),zIndexOffset:1000}).addTo(netGroup);
+  hqM.bindTooltip(`<div class="site-tooltip"><b>${HQ.name}</b><div>Southern California operating anchor</div></div>`,{direction:'top'});
+
+  list.forEach(s => {
+    const color = s.sector==='food'?'#58d9f8':'#c97dff';
+    const cls = s.sector==='food'?'food':'adj';
+    // Animate: draw with curve via bezier waypoints
+    const mid = [(HQ.lat+s.lat)/2, (HQ.lon+s.lon)/2];
+    // slight arc by offsetting midpoint perpendicular
+    const dx = s.lon - HQ.lon, dy = s.lat - HQ.lat;
+    const arc = [mid[0] - dx*0.12, mid[1] + dy*0.12];
+    glowPath([[HQ.lat,HQ.lon], arc, [s.lat,s.lon]], color);
+
+    const m = L.marker([s.lat,s.lon],{icon:dIcon(cls)}).addTo(netGroup);
+    m.on('click',()=>setSelected(s.id));
+    m.bindTooltip(`<div class="site-tooltip"><b>${s.company}</b><div>${s.facility}</div><div style="opacity:.75;font-size:.7rem;margin-top:2px">${s.address||`${s.city}, ${s.state}`}</div></div>`,{direction:'top'});
+
+    if(s.id===selectedId){
+      L.circleMarker([s.lat,s.lon],{radius:16,color,weight:1.5,fillOpacity:0,opacity:.7}).addTo(netGroup);
+      L.circleMarker([s.lat,s.lon],{radius:28,color,weight:1,fillOpacity:0,opacity:.22}).addTo(netGroup);
+    }
+    bounds.push([s.lat,s.lon]);
+  });
+  if(bounds.length>1) networkMap.fitBounds(bounds,{padding:[40,40]});
+}
+
+function off(lat,lon,dxm,dym){
+  return [lat+dym/111320, lon+dxm/(111320*Math.cos(lat*Math.PI/180))];
+}
+
+function drawDetailMap(s){
+  if(!detailMap) return;
+  if(detailGroup) detailGroup.clearLayers();
+  
+  const sc = s.host_scale;
+  // Per-site overrides take priority; defaults sized to clear typical setback distances
+  const hw = s.overlay_hw || (sc==='large'?115:sc==='mid'?80:58);
+  const hh = s.overlay_hh || (sc==='large'?72:sc==='mid'?50:38);
+  const aw = s.overlay_aw || 48, ah = s.overlay_ah || 36;
+  const sw2 = 88, sh = 58;
+
+  const side = s.addition_side || 'east';
+  let addCx = 0, addCy = 0;
+  if(side==='east') { addCx = hw/2+aw/2+25; addCy = 0; }
+  else if(side==='west') { addCx = -hw/2-aw/2-25; addCy = 0; }
+  else if(side==='north') { addCx = 0; addCy = hh/2+ah/2+25; }
+  else if(side==='south') { addCx = 0; addCy = -hh/2-ah/2-25; }
+
+  const hostPoly = [
+    off(s.lat,s.lon,-hw/2,-hh/2), off(s.lat,s.lon,hw/2,-hh/2),
+    off(s.lat,s.lon,hw/2,hh/2), off(s.lat,s.lon,-hw/2,hh/2)
+  ];
+  L.polygon(hostPoly,{color:'rgba(232,243,255,.7)',weight:1.5,fillColor:'rgba(200,220,235,.18)',fillOpacity:1}).addTo(detailGroup);
+
+  const addPoly = [
+    off(s.lat,s.lon,addCx-aw/2,addCy-ah/2), off(s.lat,s.lon,addCx+aw/2,addCy-ah/2),
+    off(s.lat,s.lon,addCx+aw/2,addCy+ah/2), off(s.lat,s.lon,addCx-aw/2,addCy+ah/2)
+  ];
+  const ac = s.sector==='food'?'#36c9f0':'#b86cff';
+  L.polygon(addPoly,{color:ac,weight:2.5,fillColor:ac,fillOpacity:.22}).addTo(detailGroup);
+
+  // Connection dashes
+  if(side==='east') {
+    L.polyline([off(s.lat,s.lon,hw/2,-10), off(s.lat,s.lon,addCx-aw/2,-10)],{color:'rgba(255,255,255,.9)',weight:2.5,dashArray:'6 5'}).addTo(detailGroup);
+  } else if(side==='west') {
+    L.polyline([off(s.lat,s.lon,-hw/2,-10), off(s.lat,s.lon,addCx+aw/2,-10)],{color:'rgba(255,255,255,.9)',weight:2.5,dashArray:'6 5'}).addTo(detailGroup);
+  } else if(side==='north') {
+    L.polyline([off(s.lat,s.lon,-10,hh/2), off(s.lat,s.lon,-10,addCy-ah/2)],{color:'rgba(255,255,255,.9)',weight:2.5,dashArray:'6 5'}).addTo(detailGroup);
+  } else if(side==='south') {
+    L.polyline([off(s.lat,s.lon,-10,-hh/2), off(s.lat,s.lon,-10,addCy+ah/2)],{color:'rgba(255,255,255,.9)',weight:2.5,dashArray:'6 5'}).addTo(detailGroup);
+  }
+
+  // Solar optional
+  let allPts = hostPoly.concat(addPoly);
+  if(s.solar_optional){
+    let soCx = 0, soCy = 0;
+    if(side==='east') { soCx = addCx+aw/2+sw2/2+25; soCy = 0; }
+    else if(side==='west') { soCx = addCx-aw/2-sw2/2-25; soCy = 0; }
+    else if(side==='north') { soCx = 0; soCy = addCy+ah/2+sh/2+25; }
+    else if(side==='south') { soCx = 0; soCy = addCy-ah/2-sh/2-25; }
+
+    const soPoly = [
+      off(s.lat,s.lon,soCx-sw2/2,soCy-sh/2), off(s.lat,s.lon,soCx+sw2/2,soCy-sh/2),
+      off(s.lat,s.lon,soCx+sw2/2,soCy+sh/2), off(s.lat,s.lon,soCx-sw2/2,soCy+sh/2)
+    ];
+    L.polygon(soPoly,{color:'#f5c842',weight:1.5,fillColor:'#f5c842',fillOpacity:.14}).addTo(detailGroup);
+    const soC = off(s.lat,s.lon,soCx,soCy);
+    L.marker(soC,{icon:L.divIcon({html:'<div class="add-lbl" style="color:#f5d86a">Solar + BESS</div>',className:'',iconSize:[96,18]})}).addTo(detailGroup);
+    allPts = allPts.concat(soPoly);
+  }
+
+  // Labels
+  L.marker(off(s.lat,s.lon,0,0),{icon:L.divIcon({html:`<div class="host-lbl">${s.company}</div>`,className:'',iconSize:[120,18]})}).addTo(detailGroup);
+  const aC = off(s.lat,s.lon,addCx,addCy);
+  L.marker(aC,{icon:L.divIcon({html:'<div class="add-lbl">ZephyrFuel</div>',className:'',iconSize:[80,18]})}).addTo(detailGroup);
+
+  detailMap.fitBounds(L.latLngBounds(allPts).pad(.16));
+}
+
+// ─── 3D OBLIQUE RENDER ────────────────────────────────────────────────────────
+function renderOblique(site){
+  const food = site.sector === 'food';
+  const solar = !!site.solar_optional;
+  const large = site.host_scale === 'large';
+
+  // Oblique cabinet projection: depth (y-world) → upper-right
+  // 1 world unit ≈ 3m, SVG canvas 940×540
+  const OX=28, OY=488, SX=2.5, SZ=2.5;
+  const DEP = SX * 0.5 * Math.SQRT1_2; // ≈ 0.884
+
+  function wp(x,y,z){ return [OX + x*SX + y*DEP, OY - z*SZ - y*DEP]; }
+  function pt(x,y,z){ const [a,b]=wp(x,y,z); return `${a.toFixed(1)},${b.toFixed(1)}`; }
+  function ptArr(x,y,z){ return wp(x,y,z); }
+
+  function face(pts, fill, stroke='rgba(0,0,0,0.13)', sw=0.7){
+    return `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  }
+
+  // 3D box: bottom-left-front (x,y), dimensions w×d×h
+  function box(x,y,w,d,h, topC, frontC, rightC, extraFront=''){
+    const BLF=pt(x,y,0),BRF=pt(x+w,y,0),BRB=pt(x+w,y+d,0),BLB=pt(x,y+d,0);
+    const TLF=pt(x,y,h),TRF=pt(x+w,y,h),TRB=pt(x+w,y+d,h),TLB=pt(x,y+d,h);
+    return face(`${BLF} ${BRF} ${TRF} ${TLF}`, frontC)
+          +face(`${BRF} ${BRB} ${TRB} ${TRF}`, rightC)
+          +face(`${TLF} ${TRF} ${TRB} ${TLB}`, topC)
+          +extraFront;
+  }
+
+  // Vertical cylinder (approximated)
+  function cylV(cx,cy,r,h, topC, bodyC){
+    const [lx,ly] = wp(cx-r, cy, 0), [rx,ry] = wp(cx+r, cy, 0);
+    const w = rx-lx, cx2=(lx+rx)/2;
+    const ery = w*0.28;
+    const ty = ly - h*SZ;
+    return `<rect x="${lx.toFixed(1)}" y="${ty.toFixed(1)}" width="${w.toFixed(1)}" height="${(h*SZ).toFixed(1)}" fill="${bodyC}" stroke="rgba(0,0,0,.13)" stroke-width=".7"/>
+      <ellipse cx="${cx2.toFixed(1)}" cy="${ty.toFixed(1)}" rx="${(w/2).toFixed(1)}" ry="${ery.toFixed(1)}" fill="${topC}" stroke="rgba(0,0,0,.13)"/>
+      <ellipse cx="${cx2.toFixed(1)}" cy="${ly.toFixed(1)}" rx="${(w/2).toFixed(1)}" ry="${ery.toFixed(1)}" fill="${bodyC}" stroke="rgba(0,0,0,.1)"/>`;
+  }
+
+  // Horizontal bullet vessel along X axis
+  function bullet(x,y,z, len, r, bodyC, capC){
+    const [ax,ay] = wp(x, y, z+r), [bx,by] = wp(x+len, y, z+r);
+    const ry = r*SZ*0.9, rx2 = r*SX*0.32;
+    const h2 = r*2*SZ;
+    return `<rect x="${ax.toFixed(1)}" y="${(ay-ry).toFixed(1)}" width="${(bx-ax).toFixed(1)}" height="${(ry*2).toFixed(1)}" fill="${bodyC}" stroke="rgba(0,0,0,.13)" stroke-width=".7"/>
+      <ellipse cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" rx="${rx2.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${capC}" stroke="rgba(0,0,0,.14)"/>
+      <ellipse cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" rx="${rx2.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${capC}" stroke="rgba(0,0,0,.14)"/>
+      <line x1="${ax.toFixed(1)}" y1="${(ay-ry).toFixed(1)}" x2="${bx.toFixed(1)}" y2="${(by-ry).toFixed(1)}" stroke="rgba(0,0,0,.1)" stroke-width=".5"/>
+      <line x1="${ax.toFixed(1)}" y1="${(ay+ry).toFixed(1)}" x2="${bx.toFixed(1)}" y2="${(by+ry).toFixed(1)}" stroke="rgba(0,0,0,.08)" stroke-width=".5"/>`;
+  }
+
+  // Window grid on a front face
+  function windows(x,y,w,h, rows,cols, fill='rgba(168,212,236,0.82)'){
+    const ww=(w-8)/cols-2, wh=(h-8)/rows-2;
+    let out='<g>';
+    for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+      const [px,py]=wp(x+4+c*(ww+2), y, 0);
+      const [px2,py2]=wp(x+4+c*(ww+2)+ww, y, 0);
+      const wy=py-((rows-r-1+.3)*((h*SZ)/rows));
+      const wh2=wh*SZ*.85;
+      out+=`<rect x="${px.toFixed(1)}" y="${wy.toFixed(1)}" width="${(px2-px).toFixed(1)}" height="${wh2.toFixed(1)}" fill="${fill}" rx="1"/>`;
+    }
+    return out+'</g>';
+  }
+
+  // Roll-up doors
+  function rollDoor(x,y, dw,dh, fill='#4a5560'){
+    const [lx,ly]=wp(x,y,0), [rx,ry]=wp(x+dw,y,0);
+    const w=rx-lx, top=ly-dh*SZ;
+    let stripes='';
+    const n=Math.floor(dh/1.2);
+    for(let i=0;i<n;i++) stripes+=`<line x1="${lx.toFixed(1)}" y1="${(ly-i*(dh*SZ/n)).toFixed(1)}" x2="${rx.toFixed(1)}" y2="${(ry-i*(dh*SZ/n)).toFixed(1)}" stroke="rgba(0,0,0,.12)" stroke-width="1"/>`;
+    return `<rect x="${lx.toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${(dh*SZ).toFixed(1)}" fill="${fill}" stroke="rgba(0,0,0,.2)" stroke-width="1"/>
+      ${stripes}
+      <rect x="${(lx+2).toFixed(1)}" y="${(top+2).toFixed(1)}" width="${(w-4).toFixed(1)}" height="${(dh*SZ-4).toFixed(1)}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width=".7"/>`;
+  }
+
+  // Pipe segment (elevated)
+  function pipe(x1,y1,z1, x2,y2,z2, color='#8a9298', thick=3){
+    const [ax,ay]=wp(x1,y1,z1), [bx,by]=wp(x2,y2,z2);
+    return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${color}" stroke-width="${thick}" stroke-linecap="round"/>`;
+  }
+
+  // Pipe support column
+  function pipeSupport(x,y,h){
+    const [ax,ay]=wp(x,y,0), [bx,by]=wp(x,y,h);
+    return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="#6a7478" stroke-width="2"/>
+      <rect x="${(ax-3).toFixed(1)}" y="${ay.toFixed(1)}" width="6" height="4" fill="#5a6468"/>`;
+  }
+
+  // HVAC/roof unit
+  function roofUnit(x,y,z,w,d,h, fill='#8a9298'){
+    return box(x,y,w,d,h, '#a0a8ae', fill, '#7a8288');
+  }
+
+  // Solar panel array (tilted panels in rows)
+  function solarArray(x,y,cols,rows){
+    let out='<g>';
+    const pw=10, ph=7, pgx=4, pgy=5;
+    for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+      const px=x+c*(pw+pgx), py=y+r*(ph+pgy);
+      // Panel as small oblique rectangle, tilted
+      const [ax,ay]=wp(px,py,2.5+r*.3), [bx,by]=wp(px+pw,py,2.5+r*.3);
+      const [cx2,cy2]=wp(px+pw,py+ph,0.8+r*.3), [dx,dy]=wp(px,py+ph,0.8+r*.3);
+      out+=`<polygon points="${ax.toFixed(1)},${ay.toFixed(1)} ${bx.toFixed(1)},${by.toFixed(1)} ${cx2.toFixed(1)},${cy2.toFixed(1)} ${dx.toFixed(1)},${dy.toFixed(1)}" fill="#1a3a6a" stroke="rgba(255,255,255,.25)" stroke-width=".6"/>`;
+      // panel cells
+      out+=`<line x1="${((ax+dx)/2).toFixed(1)}" y1="${((ay+dy)/2).toFixed(1)}" x2="${((bx+cx2)/2).toFixed(1)}" y2="${((by+cy2)/2).toFixed(1)}" stroke="rgba(255,255,255,.2)" stroke-width=".4"/>`;
+    }
+    return out+'</g>';
+  }
+
+  // Truck silhouette
+  function truck(x,y){
+    const [tx,ty]=wp(x,y,0);
+    return `<g transform="translate(${tx.toFixed(1)},${ty.toFixed(1)})">
+      <rect x="0" y="-14" width="38" height="14" rx="2" fill="#d8dee4"/>
+      <rect x="26" y="-18" width="12" height="7" rx="1.5" fill="#a8b4bc"/>
+      <rect x="1" y="-13" width="24" height="6" fill="rgba(50,80,110,.6)"/>
+      <circle cx="7" cy="0" r="4.5" fill="#2c3034"/><circle cx="7" cy="0" r="2" fill="#4a5054"/>
+      <circle cx="28" cy="0" r="4.5" fill="#2c3034"/><circle cx="28" cy="0" r="2" fill="#4a5054"/>
+    </g>`;
+  }
+
+  // Forklift
+  function forklift(x,y){
+    const [tx,ty]=wp(x,y,0);
+    return `<g transform="translate(${tx.toFixed(1)},${(ty).toFixed(1)})">
+      <rect x="0" y="-10" width="14" height="10" rx="2" fill="#e8b428"/>
+      <rect x="14" y="-12" width="2" height="14" fill="#9a8030"/>
+      <rect x="16" y="-11" width="8" height="2" fill="#9a8030"/>
+      <circle cx="3" cy="0" r="3" fill="#2c3034"/>
+      <circle cx="11" cy="0" r="3" fill="#2c3034"/>
+    </g>`;
+  }
+
+  // Flare stack
+  function flare(x,y,h){
+    const [ax,ay]=wp(x,y,0), [bx,by]=wp(x,y,h);
+    return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="#7a8288" stroke-width="3"/>
+      <line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+      <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="5" fill="#ff7a3a" opacity=".8"/>
+      <circle cx="${bx.toFixed(1)}" cy="${(by-3).toFixed(1)}" r="3" fill="#ffb340" opacity=".9"/>
+      <circle cx="${bx.toFixed(1)}" cy="${(by-5).toFixed(1)}" r="2" fill="#ffe080" opacity=".7"/>`;
+  }
+
+  // Leader line + label
+  function label(x,y,z, text, dx,dz, color='#c8d8e8'){
+    const [ax,ay]=wp(x,y,z);
+    const ex=ax+dx, ey=ay+dz;
+    const anc = dx>0?'start':'end';
+    return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${color}" stroke-width="1" opacity=".7"/>
+      <circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.5" fill="${color}" opacity=".7"/>
+      <text x="${ex.toFixed(1)}" y="${(ey+1).toFixed(1)}" font-size="10.5" font-weight="700" fill="${color}" text-anchor="${anc}" dominant-baseline="middle" font-family="ui-sans-serif,system-ui,sans-serif">${text}</text>`;
+  }
+
+  // ── Scene composition ───────────────────────────────────────────────────────
+  let out = `<svg viewBox="0 0 940 540" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c6d4de"/>
+      <stop offset=".55" stop-color="#dde6ec"/>
+      <stop offset="1" stop-color="#e6ecf0"/>
+    </linearGradient>
+    <linearGradient id="gnd4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bdc6cc"/>
+      <stop offset="1" stop-color="#a8b2b8"/>
+    </linearGradient>
+    <linearGradient id="zfWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fd4e8"/>
+      <stop offset="1" stop-color="#7abcd4"/>
+    </linearGradient>
+    <linearGradient id="zfTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c8e8f4"/>
+      <stop offset="1" stop-color="#a4ccdf"/>
+    </linearGradient>
+    <filter id="sh4" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+      <feOffset dx="4" dy="10"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .28 0"/>
+      <feBlend in="SourceGraphic" mode="normal"/>
+    </filter>
+    <filter id="sh4s" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feOffset dx="2" dy="5"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .2 0"/>
+      <feBlend in="SourceGraphic" mode="normal"/>
+    </filter>
+    <pattern id="cctex" width="8" height="40" patternUnits="userSpaceOnUse">
+      <rect width="8" height="40" fill="rgba(255,255,255,0)"/>
+      <path d="M0 0 C2 2 6 2 8 0" fill="none" stroke="rgba(255,255,255,.18)" stroke-width=".6"/>
+    </pattern>
+    <pattern id="conc" width="36" height="36" patternUnits="userSpaceOnUse">
+      <rect width="36" height="36" fill="rgba(255,255,255,0)"/>
+      <path d="M0 0H36M0 18H36M0 36H36M0 0V36M18 0V36M36 0V36" stroke="rgba(0,0,0,.07)" stroke-width=".8"/>
+    </pattern>
+    <pattern id="asp" width="24" height="16" patternUnits="userSpaceOnUse">
+      <rect width="24" height="16" fill="rgba(255,255,255,.06)"/>
+      <line x1="12" y1="0" x2="12" y2="16" stroke="rgba(255,255,255,.4)" stroke-width="1.5"/>
+    </pattern>
+  </defs>`;
+
+  // Sky
+  out += `<rect width="940" height="540" fill="url(#sky4)"/>`;
+
+  // Distant industrial silhouettes (atmosphere)
+  out += `<g opacity=".22">
+    <rect x="0" y="178" width="940" height="30" fill="#c8d4dc"/>
+    <rect x="40" y="158" width="120" height="50" rx="2" fill="#b0bcc4"/>
+    <rect x="180" y="168" width="80" height="40" fill="#b0bcc4"/>
+    <rect x="280" y="155" width="60" height="53" fill="#b0bcc4"/>
+    <rect x="360" y="162" width="40" height="46" fill="#b0bcc4"/>
+    <rect x="680" y="160" width="90" height="48" fill="#b0bcc4"/>
+    <rect x="790" y="170" width="60" height="38" fill="#b0bcc4"/>
+    <rect x="120" y="148" width="8" height="60" fill="#b0bcc4"/>
+    <rect x="300" y="145" width="6" height="68" fill="#b0bcc4"/>
+    <circle cx="120" cy="144" r="4" fill="#ff9966" opacity=".5"/>
+  </g>`;
+
+  // Ground plane
+  out += `<polygon points="0,208 940,208 940,540 0,540" fill="url(#gnd4)"/>`;
+  out += `<polygon points="0,208 940,208 940,540 0,540" fill="url(#conc)" opacity=".6"/>`;
+
+  // Road stripe
+  const [rx1,ry1]=wp(-5,0,0), [rx2,ry2]=wp(320,0,0);
+  out += `<polygon points="${wp(-5,-2,0).join(',')},${wp(320,-2,0).join(',')},${wp(320,5,0).join(',')},${wp(-5,5,0).join(',')}" fill="#8a9298" opacity=".55"/>`;
+  out += `<polygon points="${wp(-5,-2,0).join(',')},${wp(320,-2,0).join(',')},${wp(320,5,0).join(',')},${wp(-5,5,0).join(',')}" fill="url(#asp)" opacity=".4"/>`;
+  // Road center lines
+  for(let i=0;i<20;i++){
+    const [lx2,ly2]=wp(i*16, 1.5, 0), [lx3,ly3]=wp(i*16+8, 1.5, 0);
+    out+=`<line x1="${lx2.toFixed(1)}" y1="${ly2.toFixed(1)}" x2="${lx3.toFixed(1)}" y2="${ly3.toFixed(1)}" stroke="rgba(255,255,255,.5)" stroke-width="1.2"/>`;
+  }
+
+  // Perimeter fence (host facility)
+  const fenceW = large?105:85, fenceD = large?65:52;
+  for(let i=0;i<=fenceW;i+=8){
+    const [fx,fy]=wp(5+i, 15, 0), [fx2,fy2]=wp(5+i, 15, 2.8);
+    out+=`<line x1="${fx.toFixed(1)}" y1="${fy.toFixed(1)}" x2="${fx2.toFixed(1)}" y2="${fy2.toFixed(1)}" stroke="rgba(180,190,196,.5)" stroke-width="1"/>`;
+  }
+  out+=pipe(5,15,2.8, 5+fenceW,15,2.8, 'rgba(160,172,180,.6)', 1.2);
+  out+=pipe(5,15+fenceD,2.8, 5+fenceW,15+fenceD,2.8, 'rgba(160,172,180,.6)', 1.2);
+  for(let i=0;i<=fenceD;i+=8){
+    const [fx,fy]=wp(5, 15+i, 0), [fx2,fy2]=wp(5, 15+i, 2.8);
+    out+=`<line x1="${fx.toFixed(1)}" y1="${fy.toFixed(1)}" x2="${fx2.toFixed(1)}" y2="${fy2.toFixed(1)}" stroke="rgba(180,190,196,.5)" stroke-width="1"/>`;
+  }
+
+  // ── HOST FACILITY ──────────────────────────────────────────────────────────
+  // Concrete apron
+  out+=`<polygon points="${pt(5,15,0)} ${pt(5+fenceW,15,0)} ${pt(5+fenceW,15+fenceD,0)} ${pt(5,15+fenceD,0)}" fill="rgba(200,210,216,.28)"/>`;
+
+  const HW = large?92:72, HD = large?44:36, HH = large?14:11;
+  // Main processing hall (back wall first)
+  out+=`<g filter="url(#sh4)">`;
+  // back face (visible through depth)
+  out+=face(`${pt(8,18+HD,0)} ${pt(8+HW,18+HD,0)} ${pt(8+HW,18+HD,HH)} ${pt(8,18+HD,HH)}`, '#8e9aa4');
+  // secondary attached structure (left)
+  out+=box(8, 18+HD, HW*0.5, 14, HH*0.58, '#d0d8de','#a8b4bc','#909aa2');
+  // main hall
+  out+=box(8, 18, HW, HD, HH, '#d4dce2','#acb6be','#8e9aa4');
+  out+=`</g>`;
+
+  // Corrugated texture on main front face
+  const [mfx,mfy]=wp(8,18,0), [mfx2,mfy2]=wp(8+HW,18,0);
+  out+=`<rect x="${mfx.toFixed(1)}" y="${(mfy-HH*SZ).toFixed(1)}" width="${(mfx2-mfx).toFixed(1)}" height="${(HH*SZ).toFixed(1)}" fill="url(#cctex)" opacity=".6"/>`;
+
+  // Windows (upper band)
+  out+=windows(8, 18, HW, 2.5, 1, large?12:8, 'rgba(130,190,220,.72)');
+
+  // Roll-up doors (loading docks)
+  const nDoors = large?4:3;
+  for(let i=0;i<nDoors;i++){
+    const dw=8, gap=(HW-nDoors*dw)/(nDoors+1);
+    out+=rollDoor(8+gap+i*(dw+gap), 18, dw-1, 5.5, '#3a4448');
+    // dock bumpers
+    const [dbx,dby]=wp(8+gap+i*(dw+gap)+1, 18, 0);
+    const [dbx2,dby2]=wp(8+gap+i*(dw+gap)+dw-2, 18, 0);
+    out+=`<rect x="${dbx.toFixed(1)}" y="${(dby-4).toFixed(1)}" width="${(dbx2-dbx).toFixed(1)}" height="4" fill="#2a3034" rx="2"/>`;
+  }
+
+  // Roof equipment on main hall
+  out+=roofUnit(12, 19, HH, 10, 6, 3);
+  out+=roofUnit(28, 19, HH, 8, 5, 2.5);
+  out+=roofUnit(44, 19, HH, 12, 6, 3);
+  out+=roofUnit(60, 20, HH, 10, 5, 2.5);
+  if(large) out+=roofUnit(74, 20, HH, 8, 5, 2.5);
+  // Skylight strips
+  for(let i=0;i<3;i++){
+    const skx=16+i*22;
+    out+=`<polygon points="${pt(skx,18,HH)} ${pt(skx+14,18,HH)} ${pt(skx+14,18+HD,HH)} ${pt(skx,18+HD,HH)}" fill="rgba(196,228,244,.38)" stroke="rgba(255,255,255,.2)" stroke-width=".6"/>`;
+  }
+
+  // Exhaust stacks
+  out+=`<g>`;
+  out+=pipe(HW*0.3+8, 19, HH, HW*0.3+8, 19, HH+8, '#9a6030', 3.5);
+  out+=pipe(HW*0.55+8, 20, HH, HW*0.55+8, 20, HH+10, '#8a9298', 3.5);
+  out+=`<circle cx="${wp(HW*0.55+8,20,HH+10)[0].toFixed(1)}" cy="${wp(HW*0.55+8,20,HH+10)[1].toFixed(1)}" r="6" fill="rgba(180,190,196,.3)" opacity=".5"/>`;
+  out+=`</g>`;
+
+  // Host tank farm
+  if(food){
+    const tx0 = 8+HW+8;
+    out+=`<g filter="url(#sh4s)">`;
+    out+=cylV(tx0+4, 22, 7, 12, '#cfd8de','#aab4bc');
+    out+=cylV(tx0+20, 22, 7, 14, '#cfd8de','#aab4bc');
+    out+=cylV(tx0+36, 24, 6, 10, '#d4dce2','#b0bac2');
+    out+=`</g>`;
+    // Tank berm
+    out+=`<polygon points="${pt(tx0-2,18,0)} ${pt(tx0+50,18,0)} ${pt(tx0+50,34,0)} ${pt(tx0-2,34,0)}" fill="rgba(150,158,165,.18)" stroke="rgba(180,188,195,.4)" stroke-width="1"/>`;
+  }
+
+  // Pipe rack from host to ZephyrFuel
+  const pipeStartX = 8+HW + (food?52:8);
+  const zfStartX = food ? (8+HW+64) : (8+HW+18);
+  const pipeY1=22, pipeZ=HH+2;
+  out+=pipeSupport(pipeStartX+2, pipeY1, pipeZ);
+  out+=pipeSupport(pipeStartX+2, pipeY1+8, pipeZ);
+  out+=pipeSupport((pipeStartX+zfStartX)/2, pipeY1, pipeZ);
+  out+=pipeSupport((pipeStartX+zfStartX)/2, pipeY1+8, pipeZ);
+  // Pipes (3 runs)
+  for(let i=0;i<3;i++){
+    const pz=pipeZ-i*1.4;
+    const colors=['#9fb4bc','#8aacb8','#c4a060'];
+    out+=pipe(pipeStartX, pipeY1+i*3, pz, zfStartX, pipeY1+i*3, pz, colors[i], 3.5-i*.4);
+  }
+  // Pipe rack crossbars
+  const nx=3;
+  for(let i=0;i<nx;i++){
+    const px=pipeStartX + i*(zfStartX-pipeStartX)/(nx-1);
+    out+=pipe(px, pipeY1, pipeZ, px, pipeY1+8, pipeZ, '#6a7478', 2.2);
+    out+=pipe(px, pipeY1-1, pipeZ+0.5, px, pipeY1+9, pipeZ+0.5, '#6a7478', 1.2);
+  }
+
+  // ── ZEPHYRFUEL ADDITION ────────────────────────────────────────────────────
+  const ZX = zfStartX, ZY=18, ZD=food?40:34;
+  const nMod = food?3:2;
+  const modW = food?17:20, modD=food?22:18, modH=food?12:10;
+
+  // Security perimeter
+  out+=`<g opacity=".55">`;
+  for(let i=0;i<=nMod*modW+18;i+=7){
+    const [fx3,fy3]=wp(ZX-2+i, ZY-2, 0), [fx4,fy4]=wp(ZX-2+i, ZY-2, 2.2);
+    out+=`<line x1="${fx3.toFixed(1)}" y1="${fy3.toFixed(1)}" x2="${fx4.toFixed(1)}" y2="${fy4.toFixed(1)}" stroke="rgba(88,217,248,.6)" stroke-width="1.2"/>`;
+  }
+  out+=pipe(ZX-2, ZY-2, 2.2, ZX+nMod*modW+18, ZY-2, 2.2, 'rgba(88,217,248,.5)', 1);
+  out+=`</g>`;
+
+  // Concrete pad
+  out+=`<polygon points="${pt(ZX-1,ZY-1,0)} ${pt(ZX+nMod*modW+20,ZY-1,0)} ${pt(ZX+nMod*modW+20,ZY+ZD+4,0)} ${pt(ZX-1,ZY+ZD+4,0)}" fill="rgba(175,210,225,.12)" stroke="rgba(88,217,248,.25)" stroke-width="1"/>`;
+
+  // Electrolyzer modules
+  out+=`<g filter="url(#sh4s)">`;
+  for(let m=0;m<nMod;m++){
+    const mx=ZX + m*(modW+1.5);
+    // Main module body
+    const mFront = m===0?'url(#zfWall)':'#88c2d8', mSide='#5e9eb8', mTop='url(#zfTop)';
+    out+=face(`${pt(mx,ZY,0)} ${pt(mx+modW,ZY,0)} ${pt(mx+modW,ZY,modH)} ${pt(mx,ZY,modH)}`, m===0?'#8ec8dc':'#82bcd4', 'rgba(0,0,0,.14)');
+    out+=face(`${pt(mx+modW,ZY,0)} ${pt(mx+modW,ZY+modD,0)} ${pt(mx+modW,ZY+modD,modH)} ${pt(mx+modW,ZY,modH)}`, mSide, 'rgba(0,0,0,.14)');
+    out+=face(`${pt(mx,ZY,modH)} ${pt(mx+modW,ZY,modH)} ${pt(mx+modW,ZY+modD,modH)} ${pt(mx,ZY+modD,modH)}`, '#b0dcea', 'rgba(0,0,0,.14)');
+    // Ventilation louvers on front
+    for(let v=0;v<3;v++){
+      const [vx,vy]=wp(mx+2+v*4.5, ZY, modH*0.35+v*.8);
+      const [vx2,vy2]=wp(mx+3.5+v*4.5, ZY, modH*0.35+v*.8);
+      out+=`<line x1="${vx.toFixed(1)}" y1="${vy.toFixed(1)}" x2="${vx2.toFixed(1)}" y2="${vy2.toFixed(1)}" stroke="rgba(0,0,0,.2)" stroke-width="1.2"/>`;
+    }
+    // ZephyrFuel branding on center module
+    if(m===1 || (nMod===2&&m===0)){
+      const [bx,by]=wp(mx+modW/2, ZY, modH*0.7);
+      out+=`<text x="${bx.toFixed(1)}" y="${by.toFixed(1)}" font-size="9" font-weight="900" fill="rgba(255,255,255,.85)" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">ZF H₂</text>`;
+    }
+    // Roof equipment on module
+    out+=roofUnit(mx+1, ZY+1, modH, modW-2, 4, 1.5, '#7ab8d0');
+    // Port indicator (illuminated circle)
+    const [px2,py2]=wp(mx+modW*0.6, ZY, modH*0.25);
+    out+=`<circle cx="${px2.toFixed(1)}" cy="${py2.toFixed(1)}" r="3.5" fill="#38ff98" opacity=".9"/>
+      <circle cx="${px2.toFixed(1)}" cy="${py2.toFixed(1)}" r="6" fill="rgba(56,255,152,.2)"/>`;
+  }
+  out+=`</g>`;
+
+  // H2 storage bullets
+  const bx0=ZX, by0=ZY+modD+5;
+  out+=`<g filter="url(#sh4s)">`;
+  out+=bullet(bx0, by0, 0, nMod*modW*0.72, 3.5, '#c8d4dc','#d8e4ea');
+  out+=bullet(bx0, by0+9, 0, nMod*modW*0.72, 3.5, '#c4d0d8','#d4e0e6');
+  out+=`</g>`;
+  // Bullet saddle supports
+  for(let i=0;i<3;i++){
+    const bxi=bx0 + i*(nMod*modW*0.72/2);
+    out+=box(bxi, by0+1, 4, 6, 2, '#a4aeb6','#8a9298','#7a8288');
+    out+=box(bxi, by0+10, 4, 6, 2, '#a4aeb6','#8a9298','#7a8288');
+  }
+
+  // Compression skid
+  const compX=ZX+nMod*modW+5, compY=ZY;
+  out+=`<g filter="url(#sh4s)">`;
+  out+=box(compX, compY, 12, 14, 8, '#d0d8de','#a8b4bc','#8a9298');
+  // Compressor on skid
+  out+=cylV(compX+4, compY+5, 3, 5, '#b8c4cc','#9aa6ae');
+  out+=cylV(compX+9, compY+5, 3, 5, '#b8c4cc','#9aa6ae');
+  // Control box on compressor
+  out+=box(compX+1, compY+1, 5, 4, 4, '#c8d4da','#a0acb4','#8a9298');
+  out+=`</g>`;
+
+  // Control room
+  const crX=compX+14, crY=ZY;
+  out+=`<g filter="url(#sh4s)">`;
+  out+=box(crX, crY, 11, 10, 7, '#d8e4ea','#b4c4cc','#96a4ac');
+  // Windows
+  out+=windows(crX, crY, 11, 7, 1, 3, 'rgba(168,228,248,.78)');
+  // Door
+  out+=rollDoor(crX+3, crY, 3, 5, '#3a4a54');
+  out+=`</g>`;
+
+  // Pipes from compressor to bullets
+  out+=pipe(compX+6, compY+14, 4, bx0+nMod*modW*0.36, by0+2, 4, '#8a9298', 2.8);
+  out+=pipe(compX+6, compY+14, 4, bx0+nMod*modW*0.36, by0+11, 4, '#8a9298', 2.2);
+
+  // Pipes from modules to compressor
+  for(let m=0;m<nMod;m++){
+    out+=pipe(ZX+m*(modW+1.5)+modW/2, ZY+modD, modH*0.4, ZX+m*(modW+1.5)+modW/2, ZY+modD+2, 0.5, '#6a9aac', 2.5);
+  }
+
+  // Flare stack
+  out+=flare(crX+13, crY+5, 24);
+
+  // Safety signs & bollards
+  for(let i=0;i<4;i++){
+    const [blx,bly]=wp(ZX-1+i*12, ZY-1, 0);
+    out+=`<circle cx="${blx.toFixed(1)}" cy="${bly.toFixed(1)}" r="3" fill="#f5c842" stroke="#2a2e30" stroke-width="1"/>`;
+  }
+
+  // Optional solar + BESS
+  if(solar){
+    const SX0=crX+14, SY0=ZY-2;
+    out+=`<g filter="url(#sh4s)">`;
+    out+=solarArray(SX0, SY0, food?5:4, food?7:6);
+    out+=`</g>`;
+    // BESS container
+    const bess_x=SX0, bess_y=SY0+(food?7:6)*(7+5)+3;
+    out+=`<g filter="url(#sh4s)">`;
+    out+=box(bess_x, bess_y, food?16:13, 8, 5, '#7a8e9e','#5a6e7e','#4a5e6e');
+    out+=`</g>`;
+    out+=`<text x="${wp(bess_x+8, bess_y+4, 3)[0].toFixed(1)}" y="${wp(bess_x+8, bess_y+4, 3)[1].toFixed(1)}" font-size="8.5" font-weight="800" fill="rgba(240,250,255,.9)" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">BESS</text>`;
+    // Connect
+    out+=pipe(crX+13, crY+4, 4, SX0+2, SY0+2, 3, '#8a9298', 2);
+    // Solar label
+    out+=label(SX0+(food?5:4)*14/2, SY0, 4, 'Optional solar + BESS', 14, -28, '#c8a820');
+  }
+
+  // Vehicles for scale
+  out+=truck(0, -2);
+  out+=forklift(ZX+1, ZY+ZD+2);
+
+  // ── LABELS ─────────────────────────────────────────────────────────────────
+  // Host facility label
+  const [hlx,hly]=wp(8+HW*0.5, 18, HH+1);
+  out+=`<text x="${hlx.toFixed(1)}" y="${(hly-6).toFixed(1)}" font-size="12" font-weight="800" fill="#1e3040" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">${site.company}</text>`;
+  out+=`<text x="${hlx.toFixed(1)}" y="${(hly+7).toFixed(1)}" font-size="9.5" fill="#3a5060" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">${site.city}, ${site.state}</text>`;
+
+  out+=label(ZX+nMod*(modW+1.5)/2, ZY, modH+1, 'ZephyrFuel onsite H₂', 16, -32, '#1a6898');
+  out+=label(bx0+nMod*modW*0.36, by0, 7.5, `H₂ storage (${food?'2':'1'} bullet vessel${food?'s':''})`, 18, -22, '#5a8a9a');
+  out+=label(compX+6, compY, 10, 'Compression skid', -16, -24, '#7a9298');
+  if(solar) out+=label(crX+22, ZY, 16, site.solar_note.slice(0,35)+'…', 14, -30, '#b89820');
+
+  // Title bar
+  out+=`<rect x="0" y="0" width="940" height="36" fill="rgba(5,12,22,.62)"/>`;
+  out+=`<text x="18" y="23" font-size="14" font-weight="800" fill="${site.sector==='food'?'#58d9f8':'#c97dff'}" font-family="ui-sans-serif,system-ui,sans-serif">ZephyrFuel · ${site.sector==='food'?'Food & oil hydrogenation wedge':'Pharma adjacent layer'}</text>`;
+  out+=`<text x="940" y="23" font-size="11" fill="#8ab0c8" text-anchor="end" font-family="ui-sans-serif,system-ui,sans-serif">${site.facility} · ${site.vertical} · ${site.kg_day_band}</text>`;
+
+  // Info bar
+  out+=`<rect x="0" y="510" width="940" height="30" fill="rgba(5,12,22,.5)"/>`;
+  out+=`<text x="18" y="529" font-size="10.5" fill="#7a9ab4" font-family="ui-sans-serif,system-ui,sans-serif">Onsite hydrogen generation eliminates trucked supply risk. Electrolyzer block ties directly to ${food?'hydrogenation reactor feed lines':'process vessel H₂ manifold'}. ${solar?'Solar + BESS block reduces $/kg of H₂ further.':''}</text>`;
+
+  out+=`</svg>`;
+  return out;
+}
+
+// ─── 2D BLENDED PLAN ─────────────────────────────────────────────────────────
+function renderPlan2D(site){
+  const food = site.sector==='food';
+  const solar = !!site.solar_optional;
+  const large = site.host_scale==='large';
+  const c = food?'#36c9f0':'#b86cff';
+  const hw=large?280:220, hh=large?160:130;
+  const aw=200, ah=150;
+
+  let o=`<svg viewBox="0 0 940 540" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="aer" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cad4da"/><stop offset=".5" stop-color="#bfc9d0"/><stop offset="1" stop-color="#b2bdc4"/>
+    </linearGradient>
+    <filter id="sh2d"><feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dx="0" dy="4"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.22 0"/><feBlend in="SourceGraphic"/></filter>
+    <pattern id="grav" width="18" height="18" patternUnits="userSpaceOnUse"><rect width="18" height="18" fill="rgba(255,255,255,0)"/><path d="M0 0H18M0 9H18M0 18H18M0 0V18M9 0V18M18 0V18" stroke="rgba(0,0,0,.06)" stroke-width=".7"/></pattern>
+    <pattern id="sp2d" width="22" height="14" patternUnits="userSpaceOnUse"><rect width="22" height="14" fill="#1a3a6a"/><rect x="1" y="1" width="9" height="5.5" fill="#1e4280" stroke="rgba(255,255,255,.3)" stroke-width=".4"/><rect x="12" y="1" width="9" height="5.5" fill="#1e4280" stroke="rgba(255,255,255,.3)" stroke-width=".4"/><rect x="1" y="7.5" width="9" height="5.5" fill="#1e4280" stroke="rgba(255,255,255,.3)" stroke-width=".4"/><rect x="12" y="7.5" width="9" height="5.5" fill="#1e4280" stroke="rgba(255,255,255,.3)" stroke-width=".4"/></pattern>
+  </defs>
+  <rect width="940" height="540" fill="url(#aer)"/>
+  <rect width="940" height="540" fill="url(#grav)"/>`;
+
+  // Roads
+  o+=`<rect x="0" y="400" width="940" height="28" fill="#8a9298" opacity=".42"/>
+  <rect x="0" y="410" width="940" height="2" fill="rgba(255,255,255,.3)"/>`;
+  for(let i=0;i<24;i++) o+=`<rect x="${i*42}" y="413" width="22" height="2" fill="rgba(255,255,255,.45)"/>`;
+
+  // Background detail shapes
+  o+=`<rect x="70" y="90" width="160" height="80" rx="5" fill="#8b9f7a" opacity=".6"/>
+  <rect x="760" y="80" width="100" height="120" rx="4" fill="#a4aaaf" opacity=".26"/>`;
+
+  // Host facility
+  const hx=90, hy=120;
+  o+=`<g filter="url(#sh2d)">
+    <rect x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="6" fill="rgba(215,222,228,.28)" stroke="rgba(255,255,255,.7)" stroke-width="1.5"/>
+  </g>`;
+  // Host interior walls
+  o+=`<line x1="${hx+20}" y1="${hy}" x2="${hx+20}" y2="${hy+hh}" stroke="rgba(0,0,0,.14)" stroke-width="1.2" stroke-dasharray="8 6"/>
+  <line x1="${hx+hw*0.4}" y1="${hy}" x2="${hx+hw*0.4}" y2="${hy+hh}" stroke="rgba(0,0,0,.14)" stroke-width="1.2" stroke-dasharray="8 6"/>
+  <line x1="${hx+hw*0.7}" y1="${hy}" x2="${hx+hw*0.7}" y2="${hy+hh}" stroke="rgba(0,0,0,.14)" stroke-width="1.2" stroke-dasharray="8 6"/>
+  <line x1="${hx}" y1="${hy+hh*0.45}" x2="${hx+hw}" y2="${hy+hh*0.45}" stroke="rgba(0,0,0,.14)" stroke-width="1.2" stroke-dasharray="8 6"/>`;
+  // Tank farm dots
+  if(food){
+    for(let t=0;t<3;t++) o+=`<circle cx="${hx+hw+24+t*24}" cy="${hy+50}" r="${10+t*2}" fill="rgba(165,180,190,.7)" stroke="rgba(255,255,255,.4)" stroke-width="1.2"/>`;
+  }
+
+  // ZephyrFuel overlay
+  const zx = hx+hw+44, zy = hy+(hh-ah)/2;
+  o+=`<g filter="url(#sh2d)">
+    <rect x="${zx}" y="${zy}" width="${aw}" height="${ah}" rx="8" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="2.5"/>
+  </g>`;
+  // ZF equipment inside
+  o+=`<rect x="${zx+12}" y="${zy+12}" width="${aw*0.38}" height="${ah*0.42}" rx="5" fill="${c}" opacity=".32" stroke="${c}" stroke-width="1.2"/>`;
+  o+=`<text x="${zx+12+aw*0.19}" y="${zy+12+ah*0.24}" font-size="10" font-weight="800" fill="${c}" text-anchor="middle" dominant-baseline="middle" font-family="ui-sans-serif,system-ui,sans-serif">Electrolyzer</text>`;
+  // Storage bullets top view
+  o+=`<ellipse cx="${zx+aw*0.72}" cy="${zy+ah*0.28}" rx="${aw*0.2}" ry="${ah*0.12}" fill="rgba(200,215,225,.85)" stroke="rgba(100,130,150,.5)" stroke-width="1.2"/>`;
+  o+=`<ellipse cx="${zx+aw*0.72}" cy="${zy+ah*0.48}" rx="${aw*0.2}" ry="${ah*0.12}" fill="rgba(200,215,225,.85)" stroke="rgba(100,130,150,.5)" stroke-width="1.2"/>`;
+  // Comp skid
+  o+=`<rect x="${zx+12}" y="${zy+ah*0.54}" width="${aw*0.26}" height="${ah*0.3}" rx="4" fill="rgba(175,190,200,.7)" stroke="rgba(130,150,165,.5)" stroke-width="1"/>`;
+  o+=`<text x="${zx+12+aw*0.13}" y="${zy+ah*0.69}" font-size="9" fill="#445860" text-anchor="middle" dominant-baseline="middle" font-family="ui-sans-serif,system-ui,sans-serif">Compressor</text>`;
+  // Control room
+  o+=`<rect x="${zx+aw*0.44}" y="${zy+ah*0.54}" width="${aw*0.22}" height="${ah*0.3}" rx="4" fill="rgba(190,210,225,.75)" stroke="rgba(130,160,180,.5)" stroke-width="1"/>`;
+  o+=`<text x="${zx+aw*0.55}" y="${zy+ah*0.69}" font-size="9" fill="#445860" text-anchor="middle" dominant-baseline="middle" font-family="ui-sans-serif,system-ui,sans-serif">Control</text>`;
+
+  // Connection pipes
+  o+=`<path d="M${hx+hw} ${hy+hh/2-14} C${hx+hw+22} ${hy+hh/2-14} ${zx-22} ${zy+ah*0.35} ${zx} ${zy+ah*0.35}" stroke="rgba(255,255,255,.9)" stroke-width="3" fill="none" stroke-dasharray="8 5"/>`;
+  o+=`<path d="M${hx+hw} ${hy+hh/2+10} C${hx+hw+22} ${hy+hh/2+10} ${zx-22} ${zy+ah*0.55} ${zx} ${zy+ah*0.55}" stroke="rgba(255,255,255,.5)" stroke-width="1.8" fill="none" stroke-dasharray="6 6"/>`;
+
+  // Solar
+  if(solar){
+    const sx=zx+aw+36, sy=zy;
+    const sw=160, sh2=150;
+    o+=`<g filter="url(#sh2d)"><rect x="${sx}" y="${sy}" width="${sw}" height="${sh2}" rx="6" fill="url(#sp2d)" opacity=".88" stroke="rgba(200,180,80,.4)" stroke-width="1.5"/></g>`;
+    o+=`<rect x="${sx+10}" y="${sy+sh2+10}" width="80" height="30" rx="5" fill="rgba(80,100,115,.8)" stroke="rgba(200,220,240,.2)" stroke-width="1"/>`;
+    o+=`<text x="${sx+50}" y="${sy+sh2+25}" font-size="10" font-weight="800" fill="#ddeeff" text-anchor="middle" dominant-baseline="middle" font-family="ui-sans-serif,system-ui,sans-serif">BESS</text>`;
+    // Leader
+    o+=`<line x1="${zx+aw}" y1="${zy+ah/2}" x2="${sx}" y2="${sy+sh2/2}" stroke="rgba(240,200,60,.7)" stroke-width="2" stroke-dasharray="6 4"/>`;
+    // Label
+    o+=`<text x="${sx+sw/2}" y="${sy-12}" font-size="11" font-weight="800" fill="#c8a820" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">Optional solar + BESS</text>`;
+    o+=`<text x="${sx+sw/2}" y="${sy-1}" font-size="9.5" fill="#a08820" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">${site.solar_note.slice(0,42)}</text>`;
+  }
+
+  // Labels
+  o+=`<line x1="${hx+hw/2}" y1="${hy+hh}" x2="${hx+hw/2}" y2="${hy+hh+46}" stroke="rgba(20,30,40,.6)" stroke-width="1.4"/>
+  <text x="${hx+hw/2}" y="${hy+hh+60}" font-size="12" font-weight="800" fill="#1e313e" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">${site.company} — host footprint</text>`;
+
+  o+=`<line x1="${zx+aw/2}" y1="${zy+ah}" x2="${zx+aw/2}" y2="${zy+ah+46}" stroke="${c}" stroke-width="1.5"/>
+  <text x="${zx+aw/2}" y="${zy+ah+60}" font-size="12" font-weight="800" fill="${c}" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif">ZephyrFuel addition overlay</text>`;
+
+  // Title
+  o+=`<rect x="0" y="0" width="940" height="36" fill="rgba(5,12,22,.62)"/>
+  <text x="18" y="23" font-size="14" font-weight="800" fill="${food?'#58d9f8':'#c97dff'}" font-family="ui-sans-serif,system-ui,sans-serif">Blended 2D site plan · ${site.facility}</text>
+  <text x="940" y="23" font-size="11" fill="#8ab0c8" text-anchor="end" font-family="ui-sans-serif,system-ui,sans-serif">${site.city}, ${site.state} · ${site.vertical}</text>`;
+
+  o+=`</svg>`;
+  return o;
+}
+
+// ─── GLOBE ────────────────────────────────────────────────────────────────────
+function drawGlobe(){
+  document.getElementById('heroGlobe').innerHTML = `<svg viewBox="0 0 580 320" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%">
+  <defs>
+    <radialGradient id="gglobe" cx="42%" cy="38%">
+      <stop offset="0" stop-color="#1a4f72"/><stop offset="1" stop-color="#071220"/>
+    </radialGradient>
+    <linearGradient id="garc" x1="0" x2="1">
+      <stop offset="0" stop-color="#58d9f8" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#58d9f8" stop-opacity="1"/>
+      <stop offset="1" stop-color="#7affc2" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="gusa" cx="50%" cy="50%">
+      <stop offset="0" stop-color="#7affc2" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#58d9f8" stop-opacity=".4"/>
+    </radialGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <g transform="translate(148,160)">
+    <circle r="124" fill="url(#gglobe)" stroke="rgba(88,217,248,.18)" stroke-width="1.5"/>
+    <ellipse rx="124" ry="46" fill="none" stroke="rgba(255,255,255,.07)"/>
+    <ellipse rx="124" ry="80" fill="none" stroke="rgba(255,255,255,.06)"/>
+    <ellipse rx="88" ry="124" fill="none" stroke="rgba(255,255,255,.06)"/>
+    <ellipse rx="40" ry="124" fill="none" stroke="rgba(255,255,255,.05)"/>
+    <path d="M-26 -36 C-70 -50,-80 -14,-56 8C-48 14,-48 32,-36 44C-20 58,8 46,16 26C24 8,10 -4,2 -14C-10 -26,-10 -32,-26 -36Z" fill="#5a7da0" opacity=".55"/>
+    <path d="M40 -22 C74 -30,96 -8,86 20C76 46,38 42,30 18C20 -8,18 -16,40 -22Z" fill="#6b8dad" opacity=".5"/>
+    <path d="M-8 28 C8 18,28 20,40 36C52 50,48 68,26 68C8 68,-4 56,-8 44C-12 34,-12 30,-8 28Z" fill="#5a7da0" opacity=".38"/>
+    <path d="M-108 -14 C-52 -76,40 -88,108 -56" stroke="url(#garc)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <path d="M-90 44 C-20 -6,40 -2,100 54" stroke="url(#garc)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <circle cx="-94" cy="-12" r="5" fill="#58d9f8" filter="url(#glow)"/>
+    <circle cx="86" cy="-58" r="5" fill="#7affc2" filter="url(#glow)"/>
+    <circle cx="98" cy="56" r="5" fill="#58d9f8" filter="url(#glow)"/>
+  </g>
+  <g transform="translate(350,60)">
+    <rect x="0" y="0" width="218" height="200" rx="18" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.08)"/>
+    <text x="18" y="34" fill="#e8f3ff" font-size="13" font-weight="800" font-family="ui-sans-serif,system-ui,sans-serif">Network architecture</text>
+    <text x="18" y="62" fill="#58d9f8" font-size="11" font-weight="700" font-family="ui-sans-serif,system-ui,sans-serif">■ Layer 1 — food & oil</text>
+    <text x="18" y="80" fill="#7a98b4" font-size="10" font-family="ui-sans-serif,system-ui,sans-serif">10 facilities · process-critical H₂</text>
+    <text x="18" y="104" fill="#c97dff" font-size="11" font-weight="700" font-family="ui-sans-serif,system-ui,sans-serif">■ Layer 2 — pharma adjacent</text>
+    <text x="18" y="122" fill="#7a98b4" font-size="10" font-family="ui-sans-serif,system-ui,sans-serif">6 sites · API hydrogenation</text>
+    <text x="18" y="146" fill="#f5c842" font-size="11" font-weight="700" font-family="ui-sans-serif,system-ui,sans-serif">☀ Solar+BESS optional</text>
+    <text x="18" y="164" fill="#7a98b4" font-size="10" font-family="ui-sans-serif,system-ui,sans-serif">TX + CA sites · COGS reduction path</text>
+    <text x="18" y="188" fill="#e8f3ff" font-size="10.5" font-weight="700" font-family="ui-sans-serif,system-ui,sans-serif">HQ ● Southern California</text>
+  </g>
+  </svg>`;
+}
+
+// ─── DETAIL UPDATE ────────────────────────────────────────────────────────────
+function updateDetail(){
+  const s = SITES.find(x=>x.id===selectedId);
+  if(!s) return;
+
+  document.getElementById('siteName').textContent = `${s.company} — ${s.facility}`;
+  document.getElementById('siteSub').textContent = s.address ? `${s.address} · ${s.vertical}` : `${s.city}, ${s.state} · ${s.vertical}`;
+  document.getElementById('sBand').textContent = s.kg_day_band;
+  document.getElementById('sPower').textContent = s.power_rate_cents_kwh ? `${s.power_rate_cents_kwh}¢` : 'Verify';
+  document.getElementById('sSupply').textContent = s.supply_mode;
+  document.getElementById('sSolar').textContent = s.solar_optional ? 'Optional' : 'Base case';
+
+  const chips = document.getElementById('siteChips');
+  chips.innerHTML = `
+    <span class="chip ${s.sector==='food'?'food':'adj'}">${s.sector==='food'?'Food & oil':'Pharma'}</span>
+    <span class="chip neutral">${s.tier}</span>
+    ${s.solar_optional?'<span class="chip solar">☀ Solar+BESS</span>':''}`;
+
+  const stage = document.getElementById('renderStage');
+  if(currentTab === 'render3d') stage.innerHTML = renderOblique(s);
+  else if(currentTab === 'plan2d') stage.innerHTML = renderPlan2D(s);
+
+  // Unconditionally draw the persistent satellite view
+  drawDetailMap(s);
+  document.getElementById('satHint').textContent = `${s.company} — ${s.facility} · real aerial with ZephyrFuel overlay${s.solar_optional?' + optional solar':''}`;
+  if(detailMap) setTimeout(()=>detailMap.invalidateSize(), 50);
+}
+
+// ─── DOWNLOAD CSV ─────────────────────────────────────────────────────────────
+function downloadCSV(){
+  const list = activeSites();
+  const header = 'Rank,Company,Facility,City,State,Sector,Tier,H2 Role,kg/day Band,Power ¢/kWh,Supply Mode,Solar Optional,Note';
+  const rows = list.map(s =>
+    [s.rank,`"${s.company}"`,`"${s.facility}"`,s.city,s.state,s.sector,s.tier,
+     `"${s.h2_role}"`,s.kg_day_band,s.power_rate_cents_kwh||'',`"${s.supply_mode}"`,s.solar_optional?'Yes':'No',`"${s.note}"`].join(',')
+  );
+  const blob = new Blob([header+'\n'+rows.join('\n')], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ZephyrFuel_stakeholders_${activeLayer==='food'?'food_oil':activeLayer==='adjacent'?'pharma':'all'}.csv`;
+  a.click();
+}
+
+// ─── UI BINDINGS ──────────────────────────────────────────────────────────────
+function bindUI(){
+  // Layer buttons
+  document.querySelectorAll('.layer-btn').forEach(btn => btn.addEventListener('click', ()=>{
+    activeLayer = btn.dataset.layer;
+    document.querySelectorAll('.layer-btn').forEach(b=>b.classList.remove('active','food','adj','all'));
+    btn.classList.add('active', btn.dataset.layer==='food'?'food':btn.dataset.layer==='adjacent'?'adj':'all');
+    // reset filters
+    document.getElementById('searchBox').value='';
+    document.getElementById('stateFilter').value='all';
+    renderList();
+    drawNetwork();
+    updateDetail();
+  }));
+
+  // Render tabs
+  document.querySelectorAll('.rtab').forEach(t => t.addEventListener('click', ()=>{
+    currentTab = t.dataset.tab;
+    document.querySelectorAll('.rtab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    updateDetail();
+  }));
+
+  // Search/filter
+  document.getElementById('searchBox').addEventListener('input', ()=>{ renderList(); drawNetwork(); updateDetail(); });
+  document.getElementById('stateFilter').addEventListener('change', ()=>{ renderList(); drawNetwork(); updateDetail(); });
+
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+// Populate state filter
+const states = [...new Set(SITES.map(s=>s.state))].sort();
+states.forEach(st=>{ const o=document.createElement('option'); o.value=st; o.textContent=st; document.getElementById('stateFilter').appendChild(o); });
+
+
+
+drawGlobe();
+initMaps();
+bindUI();
+renderList();
+drawNetwork();
+updateDetail();
+
+// Re-init detailMap inside the satellite tab area — but keep it ready
+// Override the satellite tab to use the detail map inline
+const satTabHandler = () => {
+  const s = SITES.find(x=>x.id===selectedId);
+  if(!s) return;
+  const stage = document.getElementById('renderStage');
+  stage.style.cssText='flex:1;overflow:hidden;background:#0a1218;position:relative';
+  stage.innerHTML='<div id="inlineSat" style="width:100%;height:100%;background:#0a1218;position:absolute;inset:0"></div>';
+  const inlineSat = document.getElementById('inlineSat');
+  const inlineMap = L.map(inlineSat,{zoomControl:false,scrollWheelZoom:true}).setView([s.lat,s.lon],15);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,attribution:'Esri'}).addTo(inlineMap);
+  const ig = L.layerGroup().addTo(inlineMap);
+
+  const sc=s.host_scale;
+  const hw=sc==='large'?260:sc==='mid'?190:130, hh=sc==='large'?150:sc==='mid'?110:80;
+  const aw=110, ah=90;
+  const hostPoly=[
+    off(s.lat,s.lon,-hw/2,-hh/2),off(s.lat,s.lon,hw/2,-hh/2),
+    off(s.lat,s.lon,hw/2,hh/2),off(s.lat,s.lon,-hw/2,hh/2)
+  ];
+  L.polygon(hostPoly,{color:'rgba(232,243,255,.75)',weight:1.5,fillColor:'rgba(200,220,235,.16)',fillOpacity:1}).addTo(ig);
+  const addCx=hw/2+aw/2+36;
+  const ac2=s.sector==='food'?'#36c9f0':'#b86cff';
+  const addPoly=[
+    off(s.lat,s.lon,addCx-aw/2,-ah/2),off(s.lat,s.lon,addCx+aw/2,-ah/2),
+    off(s.lat,s.lon,addCx+aw/2,ah/2),off(s.lat,s.lon,addCx-aw/2,ah/2)
+  ];
+  L.polygon(addPoly,{color:ac2,weight:2.5,fillColor:ac2,fillOpacity:.24}).addTo(ig);
+  L.polyline([off(s.lat,s.lon,hw/2,-20),off(s.lat,s.lon,addCx-aw/2,-20)],{color:'rgba(255,255,255,.9)',weight:2.5,dashArray:'6 5'}).addTo(ig);
+  if(s.solar_optional){
+    const sw2=190,sh2=150, soCx=addCx+aw/2+sw2/2+36;
+    const soPoly=[off(s.lat,s.lon,soCx-sw2/2,-sh2/2),off(s.lat,s.lon,soCx+sw2/2,-sh2/2),off(s.lat,s.lon,soCx+sw2/2,sh2/2),off(s.lat,s.lon,soCx-sw2/2,sh2/2)];
+    L.polygon(soPoly,{color:'#f5c842',weight:1.5,fillColor:'#f5c842',fillOpacity:.15}).addTo(ig);
+  }
+  L.marker(off(s.lat,s.lon,0,0),{icon:L.divIcon({html:`<div class="host-lbl">${s.company}</div>`,className:'',iconSize:[130,18]})}).addTo(ig);
+  L.marker(off(s.lat,s.lon,addCx,0),{icon:L.divIcon({html:'<div class="add-lbl">ZephyrFuel</div>',className:'',iconSize:[90,18]})}).addTo(ig);
+  const allPts2=hostPoly.concat(addPoly);
+  inlineMap.fitBounds(L.latLngBounds(allPts2).pad(.55));
+};
+
+
+</script>
+</body>
+</html>
